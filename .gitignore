@@ -1,0 +1,49 @@
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+*.cmake
+
+# Build directories and artifacts
+build/
+Release/
+Debug/
+x64/
+x86/
+*.dir/          # ALL_BUILD.dir, ZERO_CHECK.dir, etc.
+*.dir
+
+# Visual Studio user-specific files
+*.user
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.VC.opendb
+
+# VS Code workspace
+.vscode/
+
+# Logs and temp
+*.log
+*.pdb
+*.ilk
+*.exp
+*.lib   # generated libs
+*.dll   # generated DLL (keep source, ignore output)
+*.exe
+
+# Other temp files
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp
+
+
+
+*.sln
+*.vcxproj
+*.vcxproj.filters
