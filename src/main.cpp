@@ -1,25 +1,25 @@
 #include <windows.h>
 #include <cstring>
 #include <cmath>
-#include <cstdlib>  // для rand/srand
-#include <algorithm>  // для std::swap, std::max, std::min
+#include <cstdlib>  // for rand/srand
+#include <algorithm>  // for std::swap, std::max, std::min
 
-// Простой hash для seed из uniqueName
+// Quick hash to get seed from uniqueName
 unsigned int hash(const char* str) {
     unsigned int h = 0;
     while (*str) h = h * 31 + *str++;
     return h;
 }
 
-// Permutation table для Perlin noise (стандартный массив для псевдослучайности)
-static int permutation[512] = {0};  // Глобальный, инициализируем по seed
+// Perm table for Perlin noise (basic array for fake randomness)
+static int permutation[512] = {0};  // Global, set up with seed
 
-// Функция для fade (smoothstep)
+// Fade func (smoothstep style)
 float fade(float t) {
     return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-// Градиент функция (dot product) с нормализацией (делим на sqrt(2) для unit vector)
+// Gradient func (dot product) with norm (divide by sqrt(2) to make it unit length)
 float grad(int hash, float x, float y) {
     float g;
     switch (hash & 3) {
@@ -29,12 +29,12 @@ float grad(int hash, float x, float y) {
         case 3: g = -x - y; break;
         default: g = 0;
     }
-    return g / 1.41421356237f;  // Нормализация: sqrt(2) ≈ 1.414
+    return g / 1.41421356237f;  // Norm: sqrt(2) ≈ 1.414
 }
 
-// Классический Perlin noise 2D
+// Classic 2D Perlin noise
 float perlinNoise(float x, float y, unsigned int seed) {
-    // Инициализируем permutation table по seed (только если не инициализировано, но для простоты — каждый раз)
+    // Set up perm table from seed (we do it every time for simplicity)
     srand(seed);
     for (int i = 0; i < 256; ++i) {
         permutation[i] = i;
@@ -68,25 +68,25 @@ float perlinNoise(float x, float y, unsigned int seed) {
     float x1 = gaa + u * (gba - gaa);
     float x2 = gab + u * (gbb - gab);
     float interp = x1 + v * (x2 - x1);
-    return (interp + 1.0f) * 0.5f;  // Нормализуем к [0,1]
+    return (interp + 1.0f) * 0.5f;  // Scale to [0,1]
 }
 
-// fBm с Perlin noise (fractal Brownian motion) для многоуровневого шума
+// fBm using Perlin (fractal Brownian motion) for layered noise
 float fbm(float x, float y, unsigned int seed, int octaves = 8, float lacunarity = 2.05f, float gain = 0.55f) {
     float sum = 0.0f, amp = 1.0f, freq = 1.0f;
     for (int i = 0; i < octaves; ++i) {
         sum += amp * perlinNoise(x * freq, y * freq, seed);
-        amp *= gain;  // Выше gain для больше "bushy" (кустистости)
-        freq *= lacunarity;  // Легкий bias lacunarity для органичности
+        amp *= gain;  // Bump gain for bushier vibe
+        freq *= lacunarity;  // Tiny lacunarity tweak for organic look
     }
     return sum;
 }
 
-// Простая функция сжатия DXT1 (BC1) для блока 4x4 RGBA пикселей
-// Вход: rgba[16*4] - массив 16 пикселей (каждый 4 байта: R,G,B,A)
-// Выход: dxt[8] - сжатый блок
+// Basic DXT1 (BC1) squeeze for 4x4 RGBA block
+// In: rgba[16*4] - 16 pixels array (4 bytes each: R,G,B,A)
+// Out: dxt[8] - squeezed block
 void compressDXT1Block(const unsigned char* rgba, unsigned char* dxt) {
-    // Найти min/max цвета (игнорируем альфу для DXT1, используем 1-бит альфу если A<128)
+    // Grab min/max colors (skip alpha for DXT1, flip to 1-bit alpha if A<128)
     unsigned int minColor[3] = {255, 255, 255};
     unsigned int maxColor[3] = {0, 0, 0};
     bool hasAlpha = false;
@@ -95,7 +95,7 @@ void compressDXT1Block(const unsigned char* rgba, unsigned char* dxt) {
         unsigned char g = rgba[i*4 + 1];
         unsigned char b = rgba[i*4 + 2];
         unsigned char a = rgba[i*4 + 3];
-        if (a < 255) hasAlpha = true;  // DXT1 с альфой если есть прозрачность
+        if (a < 255) hasAlpha = true;  // Alpha mode if transparent
         minColor[0] = (std::min)(minColor[0], (unsigned int)r);
         minColor[1] = (std::min)(minColor[1], (unsigned int)g);
         minColor[2] = (std::min)(minColor[2], (unsigned int)b);
@@ -104,17 +104,17 @@ void compressDXT1Block(const unsigned char* rgba, unsigned char* dxt) {
         maxColor[2] = (std::max)(maxColor[2], (unsigned int)b);
     }
 
-    // Квантовать цвета в 565
+    // Squash colors to 565
     unsigned short c0 = ((maxColor[0] >> 3) << 11) | ((maxColor[1] >> 2) << 5) | (maxColor[2] >> 3);
     unsigned short c1 = ((minColor[0] >> 3) << 11) | ((minColor[1] >> 2) << 5) | (minColor[2] >> 3);
-    if (hasAlpha && c0 > c1) std::swap(c0, c1);  // Для альфы в DXT1 c0 <= c1 означает 1-бит альфу
+    if (hasAlpha && c0 > c1) std::swap(c0, c1);  // For alpha, c0 <= c1 flips to 1-bit mode
 
     dxt[0] = c0 & 0xFF;
     dxt[1] = (c0 >> 8) & 0xFF;
     dxt[2] = c1 & 0xFF;
     dxt[3] = (c1 >> 8) & 0xFF;
 
-    // Индексы для каждого пикселя
+    // Pixel indices
     unsigned int indices = 0;
     for (int i = 0; i < 16; ++i) {
         unsigned char r = rgba[i*4 + 0];
@@ -122,7 +122,7 @@ void compressDXT1Block(const unsigned char* rgba, unsigned char* dxt) {
         unsigned char b = rgba[i*4 + 2];
         unsigned char a = rgba[i*4 + 3];
 
-        // Вычислить ближайший цвет (упрощено, без полной оптимизации)
+        // Closest color calc (basic, no fancy opt)
         unsigned int dr0 = std::abs(r - ((c0 >> 11) << 3));
         unsigned int dg0 = std::abs(g - (((c0 >> 5) & 0x3F) << 2));
         unsigned int db0 = std::abs(b - ((c0 & 0x1F) << 3));
@@ -135,7 +135,7 @@ void compressDXT1Block(const unsigned char* rgba, unsigned char* dxt) {
 
         unsigned int idx;
         if (hasAlpha && a < 128) {
-            idx = 3;  // Прозрачный (black) для DXT1 с альфой
+            idx = 3;  // Transparent (black) for alpha DXT1
         } else if (dist0 < dist1) {
             idx = 0;
         } else {
@@ -164,8 +164,8 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
     
     unsigned char* buf = (unsigned char*)buffer;
     
-    // Определяем channels по format и тип (несжатый или сжатый)
-    int channels = 4;  // По умолчанию RGBA
+    // Figure out channels from format and if it's compressed
+    int channels = 4;  // Default RGBA
     bool isBGR = false;
     bool isCompressed = false;
     if (format == 61) {  // DXGI_FORMAT_R8G8B8_UNORM
@@ -175,22 +175,22 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
         isBGR = true;
     } else if (format == 71) {  // DXGI_FORMAT_BC1_UNORM (DXT1)
         isCompressed = true;
-        channels = 4;  // Мы генерируем RGBA и сжимаем в DXT1
-    } // Добавь другие format если нужно
-    
-    float scale = 5.0f / (1 << mipLevel);  // Масштаб для mip (меньше детали на низких mip)
+        channels = 4;  // We gen RGBA then squeeze to DXT1
+    } // Toss in more formats if ya need
+
+    float scale = 5.0f / (1 << mipLevel);  // Scale for mip levels (less detail on low mips)
     
     if (!isCompressed) {
-        // Несжатый случай (как раньше)
+        // Uncompressed vibe (same as before)
         for (uint16_t y = 0; y < height; ++y) {
             for (uint16_t x = 0; x < width; ++x) {
                 float fx = (float)x / width * scale;
                 float fy = (float)y / height * scale;
                 
-                float noise = fbm(fx, fy, seed);     // генерируем Perlin-based шум
+                float noise = fbm(fx, fy, seed);     // Whip up some Perlin noise
                 noise = (noise + 1.0f) * 0.5f;
-                noise = pow(noise, 1.8f) * 0.65f;    // Bias для больше "bushy"
-                noise = (std::max)(0.0f, (std::min)(1.0f, noise));  // Clamp к [0,1] для избежания отрицательных/NaN
+                noise = pow(noise, 1.8f) * 0.65f;    // Tweak for bushier feel
+                noise = (std::max)(0.0f, (std::min)(1.0f, noise));  // Clamp to [0,1] to dodge negatives/NaN
                 
                 unsigned char val = (unsigned char)(noise * 255.0f);
                 
@@ -199,10 +199,10 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
                 if (isBGR) {
                     buf[idx + 0] = 0;    // B=0
                     buf[idx + 1] = 0;    // G=0
-                    buf[idx + 2] = val;  // R=красный шум
+                    buf[idx + 2] = val;  // R=red noise
                     if (channels == 4) buf[idx + 3] = 255;  // A
                 } else {
-                    buf[idx + 0] = val;  // R=красный шум
+                    buf[idx + 0] = val;  // R=red noise
                     buf[idx + 1] = 0;    // G=0
                     buf[idx + 2] = 0;    // B=0
                     if (channels == 4) buf[idx + 3] = 255;  // A
@@ -210,17 +210,17 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
             }
         }
     } else {
-        // Сжатый DXT1: обрабатываем блоки 4x4
+        // Compressed DXT1: handle 4x4 blocks
         unsigned int blockWidth = (width + 3) / 4;
         unsigned int blockHeight = (height + 3) / 4;
-        unsigned int blockSize = 8;  // 8 байт на блок для DXT1
+        unsigned int blockSize = 8;  // 8 bytes per DXT1 block
         
-        // Временный буфер для 4x4 RGBA (64 байта)
+        // Temp buffer for 4x4 RGBA (64 bytes)
         unsigned char blockRGBA[64];
         
         for (uint16_t by = 0; by < blockHeight; ++by) {
             for (uint16_t bx = 0; bx < blockWidth; ++bx) {
-                // Заполняем 4x4 блок RGBA
+                // Fill up the 4x4 RGBA block
                 memset(blockRGBA, 0, sizeof(blockRGBA));
                 for (uint16_t py = 0; py < 4; ++py) {
                     for (uint16_t px = 0; px < 4; ++px) {
@@ -234,7 +234,7 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
                         float noise = fbm(fx, fy, seed);
                         noise = (noise + 1.0f) * 0.5f;
                         noise = pow(noise, 1.8f) * 0.65f;
-                        noise = (std::max)(0.0f, (std::min)(1.0f, noise));  // Clamp к [0,1] для избежания отрицательных/NaN
+                        noise = (std::max)(0.0f, (std::min)(1.0f, noise));  // Clamp to [0,1] for no negatives/NaN
                         
                         unsigned char val = (unsigned char)(noise * 255.0f);
                         
@@ -242,15 +242,15 @@ void __stdcall RVExtensionFillTextureSource(const char* uniqueName, uint16_t wid
                         blockRGBA[pidx + 0] = val;  // R
                         blockRGBA[pidx + 1] = 0;    // G
                         blockRGBA[pidx + 2] = 0;    // B
-                        blockRGBA[pidx + 3] = 255;  // A (полная, но DXT1 использует 1-бит если нужно)
+                        blockRGBA[pidx + 3] = 255;  // A (full, but DXT1 uses 1-bit if needed)
                     }
                 }
                 
-                // Сжимаем блок
+                // Squeeze the block
                 unsigned char dxtBlock[8];
                 compressDXT1Block(blockRGBA, dxtBlock);
                 
-                // Копируем в буфер (pitch для сжатых = blockWidth * blockSize)
+                // Copy to buffer (pitch for compressed = blockWidth * blockSize)
                 size_t blockIdx = (size_t)by * pitch + (size_t)bx * blockSize;
                 memcpy(buf + blockIdx, dxtBlock, blockSize);
             }
